@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fa-IR" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123c35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<title>مدیریت سانس فوتسال</title>
+<style>
+:root{--green:#14594b;--green2:#e8f4ef;--red:#b42318;--redbg:#fff0ee;--ink:#172522;--muted:#66736f;--line:#dce5e1;--bg:#f4f7f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif;font-size:14px}
+header{background:linear-gradient(135deg,#123c35,#19735d);color:white;padding:22px 16px 18px;border-radius:0 0 22px 22px}
+header h1{font-size:21px;margin:0 0 6px}header p{margin:0;color:#d9eee7;font-size:12px}
+main{max-width:900px;margin:auto;padding:14px}
+nav{display:flex;gap:8px;overflow:auto;margin:0 0 14px}
+.tab{border:1px solid var(--line);background:white;border-radius:12px;padding:10px 14px;white-space:nowrap;color:var(--ink)}
+.tab.active{background:var(--green);color:white;border-color:var(--green)}
+.panel{display:none}.panel.active{display:block}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:15px;margin-bottom:13px;box-shadow:0 2px 8px #183d3010}
+h2{font-size:16px;margin:0 0 13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #cfdad5;border-radius:10px;background:white;font:inherit;color:var(--ink);min-width:0}
+input:focus,select:focus{outline:2px solid #a7d6c6;border-color:var(--green)}
+button{border:0;border-radius:11px;padding:11px 14px;font:inherit;font-weight:bold;background:var(--green);color:white;cursor:pointer}
+button.secondary{background:#edf3f0;color:var(--green)}button.danger{background:var(--redbg);color:var(--red)}button.small{padding:7px 10px;font-size:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hint{font-size:12px;color:var(--muted);line-height:1.8}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#f6faf8;border:1px solid var(--line);padding:11px;border-radius:12px}
+.stat b{display:block;font-size:16px;margin-top:5px}.stat span{font-size:11px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:580px}th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);font-weight:normal;background:#f8faf9}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+.pill{display:inline-block;padding:4px 8px;border-radius:30px;font-size:11px;background:var(--green2);color:var(--green)}
+.pill.due{background:var(--redbg);color:var(--red)}
+.player-form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:7px;align-items:end}
+.empty{text-align:center;color:var(--muted);padding:22px}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:18px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.player-form{grid-template-columns:1fr 1fr}.player-form input:first-child{grid-column:1/-1}.player-form button{grid-column:1/-1}}
+@media print{header,nav,.no-print,button{display:none!important}body{background:white}.panel{display:none!important}#reports{display:block!important}.card{box-shadow:none;border:0}main{max-width:none;padding:0}}
+</style>
+</head>
+<body>
+<header><h1>⚽ مدیریت سانس فوتسال</h1><p>ثبت سانس، مدیریت پرداخت بازیکنان و گزارش بدهکاران</p></header>
+<main>
+<nav class="no-print">
+<button class="tab active" data-tab="sessions">سانس‌ها</button>
+<button class="tab" data-tab="current">ثبت و تسویه</button>
+<button class="tab" data-tab="reports">گزارش‌ها</button>
+<button class="tab" data-tab="backup">پشتیبان‌گیری</button>
+</nav>
+
+<section id="sessions" class="panel active">
+<div class="card">
+<h2>ثبت سانس جدید</h2>
+<div class="grid">
+<div><label>عنوان یا نام سانس</label><input id="sTitle" placeholder="مثلاً سانس دوستانه"></div>
+<div><label>تاریخ</label><input id="sDate" type="date" lang="fa-IR"></div>
+<div><label>ساعت</label><input id="sTime" type="time"></div>
+<div><label>مبلغ هر نفر (تومان)</label><input id="sFee" type="number" min="0" value="100000"></div>
+</div>
+<div class="actions"><button id="createSession">ثبت سانس</button></div>
+<p class="hint">مبلغ هر نفر را برای هر سانس جداگانه تعیین کنید؛ مقدار اولیه ۱۰۰٬۰۰۰ تومان است و قابل تغییر است.</p>
+</div>
+<div class="card"><h2>فهرست سانس‌ها</h2><div id="sessionList" class="empty">هنوز سانسی ثبت نشده است.</div></div>
+</section>
+
+<section id="current" class="panel">
+<div class="card">
+<h2>سانس انتخاب‌شده</h2>
+<select id="sessionSelect"><option value="">ابتدا یک سانس ثبت کنید</option></select>
+<div id="sessionSummary" class="hint" style="margin-top:10px">برای مدیریت بازیکنان، یک سانس انتخاب کنید.</div>
+</div>
+<div class="card">
+<h2>افزودن بازیکن</h2>
+<div class="player-form">
+<div><label>نام بازیکن</label><input id="pName" placeholder="نام و نام خانوادگی"></div>
+<div><label>سهم قابل پرداخت (تومان)</label><input id="pDue" type="number" min="0" placeholder="خالی = مبلغ سانس"></div>
+<div><label>مبلغ پرداخت اولیه</label><input id="pPaid" type="number" min="0" value="0"></div>
+<button id="addPlayer">افزودن</button>
+</div>
+<p class="hint">برای هر بازیکن می‌توانید سهم جداگانه وارد کنید. پرداخت‌های بعدی را از جدول ثبت کنید.</p>
+</div>
+<div class="card"><h2>فهرست بازیکنان و وضعیت تسویه</h2><div id="playerList" class="empty">سانسی انتخاب نشده است.</div></div>
+</section>
+
+<section id="reports" class="panel">
+<div class="card">
+<h2>گزارش مالی</h2>
+<div class="grid">
+<div><label>از تاریخ (شمسی بر اساس تقویم گوشی)</label><input type="date" id="fromDate" lang="fa-IR"></div>
+<div><label>تا تاریخ (شمسی بر اساس تقویم گوشی)</label><input type="date" id="toDate" lang="fa-IR"></div>
+</div>
+<div class="actions no-print"><button id="makeReport">نمایش گزارش</button><button class="secondary" id="exportCsv">خروجی Excel (CSV)</button><button class="secondary" onclick="window.print()">چاپ / ذخیره PDF</button></div>
+<div id="reportSummary" class="stats" style="margin-top:14px"></div>
+<div id="reportTable" style="margin-top:14px"></div>
+</div>
+</section>
+
+<section id="backup" class="panel">
+<div class="card">
+<h2>پشتیبان‌گیری از اطلاعات</h2>
+<p class="hint">اطلاعات به‌صورت محلی روی همین گوشی و مرورگر ذخیره می‌شود. برای جلوگیری از پاک شدن اطلاعات، مرتب فایل پشتیبان بگیرید.</p>
+<div class="actions"><button id="backupBtn">دریافت فایل پشتیبان</button><label class="secondary" style="padding:11px 14px;border-radius:11px;cursor:pointer">بازیابی پشتیبان<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
+<p class="hint">با پاک کردن داده‌های مرورگر یا حذف برنامه ممکن است اطلاعات از بین برود. فایل پشتیبان را در جای امن نگه دارید.</p>
+</div>
+<div class="card">
+<h2>راهنمای نصب روی گوشی اندروید</h2>
+<p class="hint">این نسخه وب‌اپلیکیشن قابل نصب (PWA) است. پوشه برنامه باید روی یک نشانی HTTPS میزبانی شود؛ سپس آن را با Chrome باز کنید و از منوی مرورگر گزینه «افزودن به صفحه اصلی / Install app» را بزنید. برای نصب مستقیم APK باید نسخه اندرویدی جداگانه ساخته و امضا شود.</p>
+</div>
+</section>
+<footer>نسخه اولیه مدیریت سانس فوتسال · اطلاعات فقط در مرورگر همین دستگاه ذخیره می‌شود</footer>
+</main>
+<script>
+const KEY='futsal_manager_v1';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"sessions":[]}');
+let selected='';
+const $=id=>document.getElementById(id);
+const money=n=>(Number(n)||0).toLocaleString('fa-IR')+' تومان';
+const dateFa=s=>s?new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s+'T12:00:00')):'—';
+function save(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}
+function current(){return db.sessions.find(s=>s.id===selected)}
+function paid(p){return p.payments.reduce((a,x)=>a+Number(x.amount||0),0)}
+function due(p){return Math.max(0,Number(p.fee)-paid(p))}
+function status(p){return due(p)===0?'تسویه شده':'بدهکار'}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');if(b.dataset.tab==='reports')makeReport()});
+$('createSession').onclick=()=>{
+ const fee=Number($('sFee').value); if(!fee||fee<0){alert('مبلغ هر نفر را وارد کنید');return}
+ const s={id:String(Date.now()),title:$('sTitle').value.trim()||'سانس فوتسال',date:$('sDate').value,time:$('sTime').value,fee,players:[]};
+ db.sessions.unshift(s);selected=s.id;$('sTitle').value='';save();$('sessionSelect').value=selected;
+ document.querySelector('[data-tab="current"]').click();
+};
+$('addPlayer').onclick=()=>{
+ const s=current(),name=$('pName').value.trim();if(!s){alert('ابتدا سانس را انتخاب کنید');return}if(!name){alert('نام بازیکن را وارد کنید');return}
+ const fee=$('pDue').value===''?s.fee:Number($('pDue').value),initial=Number($('pPaid').value)||0;
+ if(fee<0||initial<0){alert('مبلغ نامعتبر است');return}
+ s.players.push({id:String(Date.now()+Math.random()),name,fee,payments:initial?[{amount:initial,date:new Date().toISOString().slice(0,10),note:'پرداخت اولیه'}]:[]});
+ $('pName').value='';$('pDue').value='';$('pPaid').value='0';save();
+};
+$('sessionSelect').onchange=e=>{selected=e.target.value;renderCurrent()};
+function addPayment(id){
+ const p=current()?.players.find(x=>x.id===id);if(!p)return;
+ const amount=prompt('مبلغ واریزی (تومان) را وارد کنید:',String(due(p)));if(amount===null)return;
+ const n=Number(amount);if(!Number.isFinite(n)||n<=0){alert('مبلغ معتبر وارد کنید');return}
+ const note=prompt('توضیح (اختیاری):','کارت‌به‌کارت')??'';
+ p.payments.push({amount:n,date:new Date().toISOString().slice(0,10),note});save();
+}
+function renderAll(){renderSessions();renderSelect();renderCurrent();makeReport()}
+function renderSessions(){
+ if(!db.sessions.length){$('sessionList').innerHTML='هنوز سانسی ثبت نشده است.';return}
+ $('sessionList').innerHTML='<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ و ساعت</th><th>مبلغ هر نفر</th><th>بازیکن</th><th>بدهی باقی‌مانده</th><th>عملیات</th></tr></thead><tbody>'+db.sessions.map(s=>{
+ let total=s.players.reduce((a,p)=>a+due(p),0);
+ return `<tr><td>${esc(s.title)}</td><td>${dateFa(s.date)} ${esc(s.time||'')}</td><td>${money(s.fee)}</td><td>${s.players.length}</td><td>${money(total)}</td><td><button class="small" onclick="openSession('${s.id}')">مدیریت</button> <button class="small danger" onclick="deleteSession('${s.id}')">حذف</button></td></tr>`
+ }).join('')+'</tbody></table></div>';
+}
+window.openSession=id=>{selected=id;document.querySelector('[data-tab="current"]').click();$('sessionSelect').value=id;renderCurrent()};
+window.deleteSession=id=>{if(confirm('این سانس و تمام اطلاعات پرداخت آن حذف شود؟')){db.sessions=db.sessions.filter(s=>s.id!==id);if(selected===id)selected='';save()}};
+function renderSelect(){
+ $('sessionSelect').innerHTML=db.sessions.length?db.sessions.map(s=>`<option value="${s.id}" ${s.id===selected?'selected':''}>${esc(s.title)} - ${dateFa(s.date)} ${esc(s.time||'')}</option>`).join(''):'<option value="">ابتدا یک سانس ثبت کنید</option>';
+}
+function renderCurrent(){
+ const s=current();if(!s){$('sessionSummary').textContent='برای مدیریت بازیکنان، یک سانس انتخاب کنید.';$('playerList').innerHTML='سانسی انتخاب نشده است.';return}
+ const total=s.players.reduce((a,p)=>a+p.fee,0),got=s.players.reduce((a,p)=>a+paid(p),0),left=s.players.reduce((a,p)=>a+due(p),0);
+ $('sessionSummary').innerHTML=`${esc(s.title)} | ${dateFa(s.date)} ${esc(s.time||'')}<div class="stats" style="margin-top:10px"><div class="stat"><span>مجموع سهم‌ها</span><b>${money(total)}</b></div><div class="stat"><span>دریافتی</span><b>${money(got)}</b></div><div class="stat"><span>بدهی</span><b>${money(left)}</b></div></div>`;
+ if(!s.players.length){$('playerList').innerHTML='هنوز بازیکنی ثبت نشده است.';return}
+ $('playerList').innerHTML='<div class="tablewrap"><table><thead><tr><th>نام</th><th>سهم</th><th>پرداختی</th><th>مانده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+s.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${money(p.fee)}</td><td>${money(paid(p))}</td><td>${money(due(p))}</td><td><span class="pill ${due(p)?'due':''}">${status(p)}</span></td><td><button class="small" onclick="addPayment('${p.id}')">ثبت واریزی</button> <button class="small secondary" onclick="showPayments('${p.id}')">سوابق</button> <button class="small danger" onclick="removePlayer('${p.id}')">حذف</button></td></tr>`).join('')+'</tbody></table></div>';
+}
+window.addPayment=addPayment;
+window.showPayments=id=>{const p=current()?.players.find(x=>x.id===id);if(!p)return;alert('سوابق پرداخت '+p.name+':\n'+(p.payments.length?p.payments.map(x=>`${x.date} | ${Number(x.amount).toLocaleString('fa-IR')} تومان | ${x.note}`).join('\n'):'پرداختی ثبت نشده است'))};
+window.removePlayer=id=>{if(confirm('بازیکن و سوابق پرداخت او حذف شود؟')){const s=current();s.players=s.players.filter(p=>p.id!==id);save()}};
+function filteredSessions(){const a=$('fromDate')?.value||'',b=$('toDate')?.value||'';return db.sessions.filter(s=>(!a||!s.date||s.date>=a)&&(!b||!s.date||s.date<=b))}
+function makeReport(){
+ const ss=filteredSessions(),rows=ss.flatMap(s=>s.players.map(p=>({session:s.title,date:s.date,name:p.name,fee:p.fee,paid:paid(p),left:due(p),state:status(p)})));
+ const sum=key=>rows.reduce((a,r)=>a+r[key],0);
+ $('reportSummary').innerHTML=`<div class="stat"><span>مجموع سهم‌ها</span><b>${money(sum('fee'))}</b></div><div class="stat"><span>کل دریافتی</span><b>${money(sum('paid'))}</b></div><div class="stat"><span>کل بدهی</span><b>${money(sum('left'))}</b></div>`;
+ $('reportTable').innerHTML=rows.length?'<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ</th><th>بازیکن</th><th>سهم</th><th>پرداختی</th><th>مانده</th><th>وضعیت</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(r.session)}</td><td>${dateFa(r.date)}</td><td>${esc(r.name)}</td><td>${money(r.fee)}</td><td>${money(r.paid)}</td><td>${money(r.left)}</td><td>${r.left?'بدهکار':'تسویه شده'}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">برای بازه انتخاب‌شده اطلاعاتی وجود ندارد.</div>';
+}
+$('makeReport').onclick=makeReport;
+function csv(){
+ const ss=filteredSessions(),rows=[['سانس','تاریخ','بازیکن','سهم (تومان)','پرداختی (تومان)','مانده (تومان)','وضعیت']];
+ ss.forEach(s=>s.players.forEach(p=>rows.push([s.title,dateFa(s.date),p.name,p.fee,paid(p),due(p),status(p)])));
+ const content='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const blob=new Blob([content],{type:'text/csv;charset=utf-8;'});download(blob,'گزارش-فوتسال.csv');
+}
+$('exportCsv').onclick=csv;
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$('backupBtn').onclick=()=>download(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),'پشتیبان-فوتسال.json');
+$('restoreFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!Array.isArray(x.sessions))throw Error();if(confirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟')){db=x;selected='';save();alert('بازیابی انجام شد')}}catch{alert('فایل پشتیبان معتبر نیست')}e.target.value=''};
+if(!$('sDate').value)$('sDate').value=new Date().toISOString().slice(0,10);
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+renderAll();
+</script>
+</body></html>
