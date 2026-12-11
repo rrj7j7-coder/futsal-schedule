@@ -142,26 +142,29 @@ function current(){return db.sessions.find(s=>s.id===selected)}
 function normName(s){return String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('fa-IR')}
 function cashPaid(p){return (p.payments||[]).reduce((a,x)=>a+Number(x.amount||0),0)}
 function orderedSessions(){return [...db.sessions].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.id).localeCompare(String(b.id)))}
-/* اعتبار فقط یک‌بار و به ترتیب حضور بازیکن در سانس‌ها محاسبه می‌شود؛
-   پرداخت نقدی و اعتبار انتقالی جدا نگه داشته می‌شوند تا دوباره‌شماری نشود. */
+/* بدهی و اعتبار هر بازیکن جداگانه و فقط در حضور بعدی همان بازیکن منتقل می‌شود.
+   مبلغ سهم اصلی ذخیره‌شده تغییر نمی‌کند؛ بدهی قبلی فقط در محاسبه سهم قابل پرداخت بعدی اضافه می‌شود. */
 function financeMap(){
- const wallets=new Map(), result=new Map();
+ const wallets=new Map(), debts=new Map(), result=new Map();
  for(const s of orderedSessions()){
   for(const p of (s.players||[])){
-   const key=normName(p.name), incoming=wallets.get(key)||0, fee=Number(p.fee)||0, cash=cashPaid(p);
-   const available=incoming+cash, applied=Math.min(incoming,fee);
+   const key=normName(p.name), incomingCredit=wallets.get(key)||0;
+   const incomingDebt=debts.get(key)||0, baseFee=Number(p.fee)||0;
+   const fee=baseFee+incomingDebt, cash=cashPaid(p), available=incomingCredit+cash;
+   const applied=Math.min(incomingCredit,fee);
    const left=Math.max(0,fee-available), outgoing=Math.max(0,available-fee);
-   const overpayment=Math.max(0,cash+incoming-fee);
-   result.set(p.id,{incoming,applied,cash,fee,left,outgoing,overpayment,paidTowardFee:Math.min(fee,available)});
+   const debtPaid=Math.min(incomingDebt,available);
+   result.set(p.id,{incoming:incomingCredit,applied,incomingDebt,baseFee,fee,cash,left,outgoing,debtPaid,overpayment:outgoing,paidTowardFee:Math.min(fee,available)});
+   debts.set(key,left);
    wallets.set(key,outgoing);
   }
  }
  return result;
 }
-function fin(p){return financeMap().get(p.id)||{incoming:0,applied:0,cash:cashPaid(p),fee:Number(p.fee)||0,left:Math.max(0,(Number(p.fee)||0)-cashPaid(p)),outgoing:0,overpayment:0,paidTowardFee:cashPaid(p)}}
+function fin(p){return financeMap().get(p.id)||{incoming:0,applied:0,incomingDebt:0,baseFee:Number(p.fee)||0,fee:Number(p.fee)||0,left:Math.max(0,(Number(p.fee)||0)-cashPaid(p)),cash:cashPaid(p),outgoing:0,debtPaid:0,overpayment:0,paidTowardFee:cashPaid(p)}}
 function due(p){return fin(p).left}
 function status(p){const f=fin(p);return f.left?'بدهکار':f.outgoing?'اضافه‌پرداختی':'تسویه شده'}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');if(b.dataset.tab==='reports')makeReport()});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');});
 $('createSession').onclick=()=>{
  const fee=Number($('sFee').value);if(!Number.isFinite(fee)||fee<=0){alert('مبلغ هر نفر را به‌صورت عددی و بیشتر از صفر وارد کنید');return}
  const s={id:String(Date.now()),title:$('sTitle').value.trim()||'سانس فوتسال',date:$('sDate').dataset.iso||'',time:$('sTime').value,fee,players:[]};
@@ -182,7 +185,7 @@ function addPayment(id){
  const note=prompt('توضیحات پرداخت را وارد کنید (اختیاری):','پرداخت سهم سانس')??'';
  p.payments=p.payments||[];p.payments.push({amount:n,date:new Date().toISOString().slice(0,10),note});save();
 }
-function renderAll(){renderSessions();renderSelect();renderCurrent();makeReport()}
+function renderAll(){renderSessions();renderSelect();renderCurrent();renderPersonOptions()}
 function renderSessions(){
  if(!db.sessions.length){$('sessionList').innerHTML='هنوز سانسی ثبت نشده است.';return}
  $('sessionList').innerHTML='<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ و ساعت</th><th>مبلغ هر نفر</th><th>بازیکن</th><th>بدهی باقی‌مانده</th><th>عملیات</th></tr></thead><tbody>'+db.sessions.map(s=>{
@@ -195,27 +198,29 @@ window.deleteSession=id=>{if(confirm('این سانس و تمام اطلاعات
 function renderSelect(){$('sessionSelect').innerHTML=db.sessions.length?db.sessions.map(s=>`<option value="${s.id}" ${s.id===selected?'selected':''}>${esc(s.title)} - ${dateFa(s.date)} ${esc(s.time||'')}</option>`).join(''):'<option value="">ابتدا یک سانس ثبت کنید</option>'}
 function renderCurrent(){
  const s=current();if(!s){$('sessionSummary').textContent='برای مدیریت بازیکنان، یک سانس انتخاب کنید.';$('playerList').innerHTML='سانسی انتخاب نشده است.';return}
- const total=s.players.reduce((a,p)=>a+p.fee,0),got=s.players.reduce((a,p)=>a+cashPaid(p),0),left=s.players.reduce((a,p)=>a+due(p),0);
+ const total=s.players.reduce((a,p)=>a+fin(p).fee,0),got=s.players.reduce((a,p)=>a+cashPaid(p),0),left=s.players.reduce((a,p)=>a+due(p),0);
  $('sessionSummary').innerHTML=`${esc(s.title)} | ${dateFa(s.date)} ${esc(s.time||'')}<div class="stats" style="margin-top:10px"><div class="stat"><span>مجموع سهم‌ها</span><b>${money(total)}</b></div><div class="stat"><span>دریافتی نقدی</span><b>${money(got)}</b></div><div class="stat"><span>بدهی باقی‌مانده</span><b>${money(left)}</b></div></div>`;
  if(!s.players.length){$('playerList').innerHTML='هنوز بازیکنی ثبت نشده است.';return}
- $('playerList').innerHTML='<div class="tablewrap"><table><thead><tr><th>نام</th><th>سهم</th><th>پرداخت نقدی</th><th>اعتبار انتقالی</th><th>مانده بدهی</th><th>اضافه‌پرداختی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+s.players.map(p=>{const f=fin(p);return `<tr><td>${esc(p.name)}</td><td>${money(p.fee)}</td><td>${money(f.cash)}</td><td>${money(f.applied)}</td><td>${money(f.left)}</td><td>${money(f.outgoing)}</td><td><span class="pill ${f.left?'due':''}">${status(p)}</span></td><td><button class="small" onclick="addPayment('${p.id}')">ثبت واریزی</button> <button class="small secondary" onclick="showPayments('${p.id}')">سوابق</button> <button class="small danger" onclick="removePlayer('${p.id}')">حذف</button></td></tr>`}).join('')+'</tbody></table></div>';
+ $('playerList').innerHTML='<div class="tablewrap"><table><thead><tr><th>نام</th><th>سهم پایه</th><th>بدهی انتقالی</th><th>کل قابل پرداخت</th><th>پرداخت نقدی</th><th>اعتبار انتقالی</th><th>مانده بدهی</th><th>اضافه‌پرداختی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+s.players.map(p=>{const f=fin(p);return `<tr><td>${esc(p.name)}</td><td>${money(f.baseFee)}</td><td>${money(f.incomingDebt)}</td><td>${money(f.fee)}</td><td>${money(f.cash)}</td><td>${money(f.applied)}</td><td>${money(f.left)}</td><td>${money(f.outgoing)}</td><td><span class="pill ${f.left?'due':''}">${status(p)}</span></td><td><button class="small" onclick="addPayment('${p.id}')">ثبت واریزی</button> <button class="small secondary" onclick="showPayments('${p.id}')">سوابق</button> <button class="small danger" onclick="removePlayer('${p.id}')">حذف</button></td></tr>`}).join('')+'</tbody></table></div>';
 }
 window.addPayment=addPayment;
 window.showPayments=id=>{const p=current()?.players.find(x=>x.id===id);if(!p)return;const f=fin(p),all=orderedSessions(),at=all.findIndex(s=>s.id===current().id),prev=all.slice(0,at).flatMap(s=>s.players.filter(q=>normName(q.name)===normName(p.name)).map(q=>({s,q,amount:fin(q).outgoing}))).filter(x=>x.amount>0).pop(),next=all.slice(at+1).flatMap(s=>s.players.filter(q=>normName(q.name)===normName(p.name)).map(q=>({s,q}))).shift();const lines=(p.payments||[]).map(x=>`${dateFa(x.date)} | ${Number(x.amount).toLocaleString('fa-IR')} تومان | ${x.note||'بدون توضیح'}`);if(f.applied)lines.push(`انتقال اعتبار از ${prev?prev.s.title+' ('+dateFa(prev.s.date)+')':'سانس قبلی'}: ${money(f.applied)}`);if(f.outgoing)lines.push(`انتقال اعتبار به ${next?next.s.title+' ('+dateFa(next.s.date)+')':'حضور بعدی بازیکن'}: ${money(f.outgoing)}`);alert('سوابق پرداخت و انتقال '+p.name+':\\n'+(lines.length?lines.join('\\n'):'پرداختی ثبت نشده است')+`\\nمانده بدهی: ${money(f.left)}`)};
 window.removePlayer=id=>{if(confirm('بازیکن و سوابق پرداخت او حذف شود؟')){const s=current();s.players=s.players.filter(p=>p.id!==id);save()}};
-function filteredSessions(){const a=$('fromDate')?.dataset.iso||'',b=$('toDate')?.dataset.iso||'';return db.sessions.filter(s=>(!a||!s.date||s.date>=a)&&(!b||!s.date||s.date<=b))}
+function filteredSessions(){const a=$('fromDate')?.dataset.iso||'',b=$('toDate')?.dataset.iso||'';return orderedSessions().filter(s=>(!a||!s.date||s.date>=a)&&(!b||!s.date||s.date<=b))}
 function reportRows(){
   const ss=filteredSessions(),fm=financeMap();
-  let rows=ss.flatMap(s=>s.players.map(p=>({session:s.title,date:s.date,name:p.name,fee:p.fee,cash:cashPaid(p),incoming:fm.get(p.id)?.applied||0,outgoing:fm.get(p.id)?.outgoing||0,left:due(p),payments:p.payments||[],status:status(p)})));
+  let rows=ss.flatMap(s=>s.players.map(p=>{const f=fm.get(p.id)||fin(p);return {session:s.title,date:s.date,name:p.name,baseFee:f.baseFee,transferredDebt:f.incomingDebt,fee:f.fee,cash:cashPaid(p),incoming:f.applied,outgoing:f.outgoing,left:f.left,payments:p.payments||[],status:status(p)}}));
   const filter=$('paymentStatusFilter')?.value||'all';
   if(filter!=='all') rows=rows.filter(r=>r.status===filter);
   return rows;
 }
 function makeReport(){
   const rows=reportRows();
-  const sum=key=>rows.reduce((a,r)=>a+r[key],0);
-  $('reportSummary').innerHTML=`<div class="stat"><span>مجموع سهم‌ها</span><b>${money(sum('fee'))}</b></div><div class="stat"><span>کل دریافتی نقدی</span><b>${money(sum('cash'))}</b></div><div class="stat"><span>کل بدهی</span><b>${money(sum('left'))}</b></div>`;
-  $('reportTable').innerHTML=rows.length?'<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ</th><th>بازیکن</th><th>سهم</th><th>پرداخت نقدی</th><th>اعتبار انتقالی</th><th>اضافه‌پرداختی منتقل‌شونده</th><th>مانده</th><th>وضعیت پرداخت</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(r.session)}</td><td>${dateFa(r.date)}</td><td>${esc(r.name)}</td><td>${money(r.fee)}</td><td>${money(r.cash)}</td><td>${money(r.incoming)}</td><td>${money(r.outgoing)}</td><td>${money(r.left)}</td><td>${esc(r.status)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">برای فیلتر و بازه انتخاب‌شده اطلاعاتی وجود ندارد.</div>';
+  const sum=key=>rows.reduce((a,r)=>a+r[key],0), latestDebt=new Map();
+  rows.forEach(r=>latestDebt.set(normName(r.name),r.left));
+  const finalDebt=[...latestDebt.values()].reduce((a,n)=>a+n,0);
+  $('reportSummary').innerHTML=`<div class="stat"><span>مجموع سهم‌های اصلی</span><b>${money(sum('baseFee'))}</b></div><div class="stat"><span>کل دریافتی نقدی</span><b>${money(sum('cash'))}</b></div><div class="stat"><span>بدهی نهایی بازیکنان (بدون دوباره‌شماری)</span><b>${money(finalDebt)}</b></div>`;
+  $('reportTable').innerHTML=rows.length?'<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ</th><th>بازیکن</th><th>سهم پایه</th><th>بدهی انتقالی ورودی</th><th>کل قابل پرداخت</th><th>پرداخت نقدی</th><th>اعتبار مصرف‌شده</th><th>اعتبار خروجی</th><th>بدهی باقی‌مانده / قابل انتقال</th><th>وضعیت پرداخت</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(r.session)}</td><td>${dateFa(r.date)}</td><td>${esc(r.name)}</td><td>${money(r.baseFee)}</td><td>${money(r.transferredDebt)}</td><td>${money(r.fee)}</td><td>${money(r.cash)}</td><td>${money(r.incoming)}</td><td>${money(r.outgoing)}</td><td>${money(r.left)}</td><td>${esc(r.status)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">برای فیلتر و بازه انتخاب‌شده اطلاعاتی وجود ندارد.</div>';
   renderPersonOptions();
 }
 function allPeople(){const m=new Map();db.sessions.forEach(s=>s.players.forEach(p=>{const k=normName(p.name);if(!m.has(k))m.set(k,p.name)}));return [...m.entries()].sort((a,b)=>a[1].localeCompare(b[1],'fa'))}
@@ -223,18 +228,19 @@ function renderPersonOptions(){const sel=$('personSelect'),old=sel.value;sel.inn
 function personRows(key){const fm=financeMap(),arr=[];orderedSessions().forEach(s=>s.players.forEach(p=>{if(normName(p.name)!==key)return;const f=fm.get(p.id);arr.push({s,p,f})}));return arr}
 function renderPersonReport(){
  const key=$('personSelect').value;if(!key){$('personReport').innerHTML='<div class="empty">برای مشاهده گزارش، یک بازیکن انتخاب کنید.</div>';return}
- const rows=personRows(key),name=rows[0]?.p.name||'',totalCash=rows.reduce((a,x)=>a+cashPaid(x.p),0),totalFee=rows.reduce((a,x)=>a+x.f.fee,0),debt=rows.reduce((a,x)=>a+x.f.left,0),credit=rows.at(-1)?.f.outgoing||0;
- $('personReport').innerHTML=`<h2>گزارش مالی ${esc(name)}</h2><div class="stats"><div class="stat"><span>جمع کل پرداخت نقدی</span><b>${money(totalCash)}</b></div><div class="stat"><span>جمع سهم سانس‌ها</span><b>${money(totalFee)}</b></div><div class="stat"><span>مانده بدهی نهایی</span><b>${money(debt)}</b></div></div><div class="hint" style="margin:10px 0">اعتبار قابل انتقال به حضور بعدی: <b>${money(credit)}</b></div><div class="tablewrap"><table><thead><tr><th>تاریخ سانس</th><th>سانس</th><th>سهم</th><th>پرداخت‌های نقدی و توضیحات</th><th>اعتبار انتقالی ورودی</th><th>اضافه‌پرداختی خروجی</th><th>مانده بدهی</th></tr></thead><tbody>${rows.map(({s,p,f})=>`<tr><td>${dateFa(s.date)}</td><td>${esc(s.title)}</td><td>${money(f.fee)}</td><td>${(p.payments||[]).map(x=>`${dateFa(x.date)}: ${money(x.amount)} — ${esc(x.note||'بدون توضیح')}`).join('<br>')||'—'}</td><td>${money(f.applied)}</td><td>${money(f.outgoing)}</td><td>${money(f.left)}</td></tr>`).join('')}</tbody></table></div>`;
+ const rows=personRows(key),name=rows[0]?.p.name||'',totalCash=rows.reduce((a,x)=>a+cashPaid(x.p),0),totalBaseFee=rows.reduce((a,x)=>a+x.f.baseFee,0),finalDebt=rows.at(-1)?.f.left||0,finalCredit=rows.at(-1)?.f.outgoing||0;
+ $('personReport').innerHTML=`<h2>گزارش مالی ${esc(name)}</h2><div class="stats"><div class="stat"><span>جمع سهم‌های اصلی</span><b>${money(totalBaseFee)}</b></div><div class="stat"><span>جمع پرداخت نقدی</span><b>${money(totalCash)}</b></div><div class="stat"><span>بدهی نهایی منتقل‌شونده</span><b>${money(finalDebt)}</b></div></div><div class="hint" style="margin:10px 0">اعتبار قابل انتقال به حضور بعدی: <b>${money(finalCredit)}</b></div><div class="tablewrap"><table><thead><tr><th>تاریخ سانس</th><th>سانس</th><th>سهم اصلی</th><th>بدهی انتقالی ورودی</th><th>کل قابل پرداخت</th><th>پرداخت‌های نقدی و توضیحات</th><th>اعتبار مصرف‌شده</th><th>بدهی باقی‌مانده / قابل انتقال</th></tr></thead><tbody>${rows.map(({s,p,f})=>`<tr><td>${dateFa(s.date)}</td><td>${esc(s.title)}</td><td>${money(f.baseFee)}</td><td>${money(f.incomingDebt)}</td><td>${money(f.fee)}</td><td>${(p.payments||[]).map(x=>`${dateFa(x.date)}: ${money(x.amount)} — ${esc(x.note||'بدون توضیح')}`).join('<br>')||'—'}</td><td>${money(f.applied)}</td><td>${money(f.left)}</td></tr>`).join('')}</tbody></table></div>`;
 }
-$('makeReport').onclick=makeReport;$('paymentStatusFilter').onchange=makeReport;$('personReportBtn').onclick=renderPersonReport;
+$('makeReport').onclick=makeReport;$('personReportBtn').onclick=renderPersonReport;
 function csvRows(rows){const content='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob([content],{type:'text/csv;charset=utf-8;'}),'گزارش-فوتسال.csv')}
-function csv(){const selectedRows=reportRows(),rows=[['سانس','تاریخ','بازیکن','سهم','پرداخت نقدی','اعتبار انتقالی','اضافه‌پرداختی','مانده بدهی','وضعیت پرداخت','توضیحات پرداخت']];selectedRows.forEach(r=>{if(!r.payments.length)rows.push([r.session,dateFa(r.date),r.name,r.fee,0,r.incoming,r.outgoing,r.left,r.status,'']);r.payments.forEach(x=>rows.push([r.session,dateFa(r.date),r.name,r.fee,x.amount,r.incoming,r.outgoing,r.left,r.status,x.note||'']))});csvRows(rows)}
+function csv(){const selectedRows=reportRows(),rows=[['سانس','تاریخ','بازیکن','سهم پایه','بدهی انتقالی ورودی','کل قابل پرداخت','پرداخت نقدی','اعتبار مصرف‌شده','اعتبار خروجی','بدهی منتقل‌شونده','مانده بدهی','وضعیت پرداخت','توضیحات پرداخت']];selectedRows.forEach(r=>{if(!r.payments.length)rows.push([r.session,dateFa(r.date),r.name,r.baseFee,r.transferredDebt,r.fee,0,r.incoming,r.outgoing,r.left,r.left,r.status,'']);r.payments.forEach(x=>rows.push([r.session,dateFa(r.date),r.name,r.baseFee,r.transferredDebt,r.fee,x.amount,r.incoming,r.outgoing,r.left,r.left,r.status,x.note||'']))});csvRows(rows)}
 $('exportCsv').onclick=csv;
-$('personCsvBtn').onclick=()=>{const key=$('personSelect').value;if(!key){alert('ابتدا بازیکن را انتخاب کنید');return}const rows=[['تاریخ سانس','سانس','بازیکن','سهم','تاریخ پرداخت','مبلغ پرداخت','توضیحات','اعتبار انتقالی','اضافه‌پرداختی','مانده بدهی']];personRows(key).forEach(({s,p,f})=>{if(!(p.payments||[]).length)rows.push([dateFa(s.date),s.title,p.name,f.fee,'',0,'',f.applied,f.outgoing,f.left]);(p.payments||[]).forEach(x=>rows.push([dateFa(s.date),s.title,p.name,f.fee,dateFa(x.date),x.amount,x.note||'',f.applied,f.outgoing,f.left]))});csvRows(rows)};
+$('personCsvBtn').onclick=()=>{const key=$('personSelect').value;if(!key){alert('ابتدا بازیکن را انتخاب کنید');return}const rows=[['تاریخ سانس','سانس','بازیکن','سهم اصلی','بدهی انتقالی ورودی','کل قابل پرداخت','تاریخ پرداخت','مبلغ پرداخت','توضیحات','اعتبار مصرف‌شده','اعتبار خروجی','بدهی منتقل‌شونده','مانده بدهی']];personRows(key).forEach(({s,p,f})=>{if(!(p.payments||[]).length)rows.push([dateFa(s.date),s.title,p.name,f.baseFee,f.incomingDebt,f.fee,'',0,'',f.applied,f.outgoing,f.left,f.left]);(p.payments||[]).forEach(x=>rows.push([dateFa(s.date),s.title,p.name,f.baseFee,f.incomingDebt,f.fee,dateFa(x.date),x.amount,x.note||'',f.applied,f.outgoing,f.left,f.left]))});csvRows(rows)};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 $('backupBtn').onclick=()=>download(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),'پشتیبان-فوتسال.json');
 $('restoreFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!Array.isArray(x.sessions))throw Error();if(confirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟')){db=x;selected='';save();alert('بازیابی انجام شد')}}catch{alert('فایل پشتیبان معتبر نیست')}e.target.value=''};
 initJalaliPickers();
+$('reportSummary').innerHTML='';$('reportTable').innerHTML='<div class="empty">برای تهیه گزارش، فیلترها را انتخاب و «نمایش گزارش» را بزنید.</div>';$('personReport').innerHTML='<div class="empty">برای مشاهده گزارش اختصاصی، بازیکن را انتخاب کنید.</div>';
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 renderAll();
 function setupPersonSelector1() {const sel = $('personSelect1');const input = $('pName');
