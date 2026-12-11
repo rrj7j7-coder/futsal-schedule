@@ -40,6 +40,13 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:580px}th,td{t
 footer{text-align:center;color:var(--muted);font-size:11px;padding:18px}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.player-form{grid-template-columns:1fr 1fr}.player-form input:first-child{grid-column:1/-1}.player-form button{grid-column:1/-1}}
 @media print{header,nav,.no-print,button{display:none!important}body{background:white}.panel{display:none!important}#reports{display:block!important}.card{box-shadow:none;border:0}main{max-width:none;padding:0}}
+@media print{
+ body.print-person #generalReportArea,body.print-person #personControls{display:none!important}
+ body.print-person #personReportArea{display:block!important}
+ body.print-general #personReportArea{display:none!important}
+ body.print-general #generalReportArea{display:block!important}
+ body.print-person #reports .card,body.print-general #reports .card{margin:0;padding:0}
+}
 
 .date-picker{position:relative}.jalali-date{background:#fff;cursor:pointer}.jalali-pop{position:absolute;z-index:50;top:calc(100% + 5px);right:0;width:min(310px,90vw);background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 8px 28px #0002}.jalali-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.jalali-head button{padding:7px 11px}.jalali-month{font-weight:bold}.jalali-days{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}.jalali-days span{font-size:11px;color:var(--muted);padding:5px 0}.jalali-days button{padding:8px 0;border-radius:8px;background:#f3f7f5;color:var(--ink);font-weight:normal}.jalali-days button.today{outline:2px solid var(--green)}.jalali-days button:disabled{opacity:.25}
 </style>
@@ -91,20 +98,26 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:18px}
 
 <section id="reports" class="panel">
 <div class="card">
+<div id="generalReportArea">
 <h2>گزارش مالی</h2>
 <div class="grid">
 <div><label>از تاریخ (شمسی بر اساس تقویم گوشی)</label><input type="text" id="fromDate" class="jalali-date" placeholder="انتخاب تاریخ شمسی" readonly></div>
 <div><label>تا تاریخ (شمسی بر اساس تقویم گوشی)</label><input type="text" id="toDate" class="jalali-date" placeholder="انتخاب تاریخ شمسی" readonly></div>
 <div><label>فیلتر وضعیت پرداخت</label><select id="paymentStatusFilter"><option value="all">همه وضعیت‌ها</option><option value="بدهکار">فقط بدهکاران</option><option value="تسویه شده">تسویه‌شده‌ها</option><option value="اضافه‌پرداختی">دارای اضافه‌پرداختی</option></select></div>
 </div>
-<div class="actions no-print"><button id="makeReport">نمایش گزارش</button><button class="secondary" id="exportCsv">خروجی Excel (CSV)</button><button class="secondary" onclick="window.print()">چاپ / ذخیره PDF</button></div>
+<div class="actions no-print"><button id="makeReport">نمایش گزارش</button><button class="secondary" id="exportCsv">خروجی Excel (CSV)</button><button class="secondary" onclick="printGeneralReport()">چاپ / ذخیره PDF</button></div>
 <div id="reportSummary" class="stats" style="margin-top:14px"></div>
 <div id="reportTable" style="margin-top:14px"></div>
+</div>
+<div id="personReportArea">
 <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
 <h2>گزارش اختصاصی بازیکن</h2>
+<div id="personControls">
 <div class="grid"><div><label>انتخاب بازیکن</label><select id="personSelect"><option value="">انتخاب بازیکن</option></select></div></div>
-<div class="actions no-print"><button id="personReportBtn">نمایش گزارش شخصی</button><button class="secondary" id="personCsvBtn">خروجی Excel گزارش شخصی</button><button class="secondary" onclick="window.print()">چاپ / ذخیره PDF</button></div>
+<div class="actions no-print"><button id="personReportBtn">نمایش گزارش شخصی</button><button class="secondary" id="personCsvBtn">خروجی Excel گزارش شخصی</button><button class="secondary" onclick="printPersonReport()">چاپ / ذخیره PDF</button></div>
+</div>
 <div id="personReport" style="margin-top:14px"></div>
+</div>
 </div>
 </section>
 
@@ -208,16 +221,25 @@ window.showPayments=id=>{const p=current()?.players.find(x=>x.id===id);if(!p)ret
 window.removePlayer=id=>{if(confirm('بازیکن و سوابق پرداخت او حذف شود؟')){const s=current();s.players=s.players.filter(p=>p.id!==id);save()}};
 function filteredSessions(){const a=$('fromDate')?.dataset.iso||'',b=$('toDate')?.dataset.iso||'';return orderedSessions().filter(s=>(!a||!s.date||s.date>=a)&&(!b||!s.date||s.date<=b))}
 function reportRows(){
+  // «همه وضعیت‌ها» فقط جدیدترین سانسِ بازه را نشان می‌دهد؛
+  // فیلترهای وضعیت، سوابق تمام سانس‌های داخل بازه را بررسی می‌کنند.
+  // محاسبه بدهی و اعتبار انتقالی با درنظرگرفتن تمام سانس‌ها انجام می‌شود.
   const ss=filteredSessions(),fm=financeMap();
-  let rows=ss.flatMap(s=>s.players.map(p=>{const f=fm.get(p.id)||fin(p);return {session:s.title,date:s.date,name:p.name,baseFee:f.baseFee,transferredDebt:f.incomingDebt,fee:f.fee,cash:cashPaid(p),incoming:f.applied,outgoing:f.outgoing,left:f.left,payments:p.payments||[],status:status(p)}}));
+  if(!ss.length)return [];
   const filter=$('paymentStatusFilter')?.value||'all';
+  const sourceSessions=filter==='all'?[ss[ss.length-1]]:ss;
+  let rows=sourceSessions.flatMap(session=>(session.players||[]).map(p=>{
+    const f=fm.get(p.id)||fin(p);
+    return {session:session.title,date:session.date,name:p.name,baseFee:f.baseFee,transferredDebt:f.incomingDebt,fee:f.fee,cash:cashPaid(p),incoming:f.applied,outgoing:f.outgoing,left:f.left,payments:p.payments||[],status:status(p)};
+  }));
   if(filter!=='all') rows=rows.filter(r=>r.status===filter);
   return rows;
 }
 function makeReport(){
   const rows=reportRows();
-  const sum=key=>rows.reduce((a,r)=>a+r[key],0), latestDebt=new Map();
-  rows.forEach(r=>latestDebt.set(normName(r.name),r.left));
+  const sum=key=>rows.reduce((a,r)=>a+r[key],0), latestDebt=new Map(),fm=financeMap();
+  // بدهی هر بازیکن فقط از آخرین حضور او در بازه محاسبه می‌شود تا بدهی انتقالی دوباره‌شماری نشود.
+  filteredSessions().forEach(s=>(s.players||[]).forEach(p=>latestDebt.set(normName(p.name),fm.get(p.id)?.left||0)));
   const finalDebt=[...latestDebt.values()].reduce((a,n)=>a+n,0);
   $('reportSummary').innerHTML=`<div class="stat"><span>مجموع سهم‌های اصلی</span><b>${money(sum('baseFee'))}</b></div><div class="stat"><span>کل دریافتی نقدی</span><b>${money(sum('cash'))}</b></div><div class="stat"><span>بدهی نهایی بازیکنان (بدون دوباره‌شماری)</span><b>${money(finalDebt)}</b></div>`;
   $('reportTable').innerHTML=rows.length?'<div class="tablewrap"><table><thead><tr><th>سانس</th><th>تاریخ</th><th>بازیکن</th><th>سهم پایه</th><th>بدهی انتقالی ورودی</th><th>کل قابل پرداخت</th><th>پرداخت نقدی</th><th>اعتبار مصرف‌شده</th><th>اعتبار خروجی</th><th>بدهی باقی‌مانده / قابل انتقال</th><th>وضعیت پرداخت</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(r.session)}</td><td>${dateFa(r.date)}</td><td>${esc(r.name)}</td><td>${money(r.baseFee)}</td><td>${money(r.transferredDebt)}</td><td>${money(r.fee)}</td><td>${money(r.cash)}</td><td>${money(r.incoming)}</td><td>${money(r.outgoing)}</td><td>${money(r.left)}</td><td>${esc(r.status)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">برای فیلتر و بازه انتخاب‌شده اطلاعاتی وجود ندارد.</div>';
@@ -231,6 +253,9 @@ function renderPersonReport(){
  const rows=personRows(key),name=rows[0]?.p.name||'',totalCash=rows.reduce((a,x)=>a+cashPaid(x.p),0),totalBaseFee=rows.reduce((a,x)=>a+x.f.baseFee,0),finalDebt=rows.at(-1)?.f.left||0,finalCredit=rows.at(-1)?.f.outgoing||0;
  $('personReport').innerHTML=`<h2>گزارش مالی ${esc(name)}</h2><div class="stats"><div class="stat"><span>جمع سهم‌های اصلی</span><b>${money(totalBaseFee)}</b></div><div class="stat"><span>جمع پرداخت نقدی</span><b>${money(totalCash)}</b></div><div class="stat"><span>بدهی نهایی منتقل‌شونده</span><b>${money(finalDebt)}</b></div></div><div class="hint" style="margin:10px 0">اعتبار قابل انتقال به حضور بعدی: <b>${money(finalCredit)}</b></div><div class="tablewrap"><table><thead><tr><th>تاریخ سانس</th><th>سانس</th><th>سهم اصلی</th><th>بدهی انتقالی ورودی</th><th>کل قابل پرداخت</th><th>پرداخت‌های نقدی و توضیحات</th><th>اعتبار مصرف‌شده</th><th>بدهی باقی‌مانده / قابل انتقال</th></tr></thead><tbody>${rows.map(({s,p,f})=>`<tr><td>${dateFa(s.date)}</td><td>${esc(s.title)}</td><td>${money(f.baseFee)}</td><td>${money(f.incomingDebt)}</td><td>${money(f.fee)}</td><td>${(p.payments||[]).map(x=>`${dateFa(x.date)}: ${money(x.amount)} — ${esc(x.note||'بدون توضیح')}`).join('<br>')||'—'}</td><td>${money(f.applied)}</td><td>${money(f.left)}</td></tr>`).join('')}</tbody></table></div>`;
 }
+function clearPrintMode(){document.body.classList.remove('print-person','print-general')}
+function printPersonReport(){if(!$('personSelect').value){alert('ابتدا بازیکن را انتخاب کنید');return}renderPersonReport();clearPrintMode();document.body.classList.add('print-person');window.addEventListener('afterprint',clearPrintMode,{once:true});window.print()}
+function printGeneralReport(){clearPrintMode();document.body.classList.add('print-general');window.addEventListener('afterprint',clearPrintMode,{once:true});window.print()}
 $('makeReport').onclick=makeReport;$('personReportBtn').onclick=renderPersonReport;
 function csvRows(rows){const content='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob([content],{type:'text/csv;charset=utf-8;'}),'گزارش-فوتسال.csv')}
 function csv(){const selectedRows=reportRows(),rows=[['سانس','تاریخ','بازیکن','سهم پایه','بدهی انتقالی ورودی','کل قابل پرداخت','پرداخت نقدی','اعتبار مصرف‌شده','اعتبار خروجی','بدهی منتقل‌شونده','مانده بدهی','وضعیت پرداخت','توضیحات پرداخت']];selectedRows.forEach(r=>{if(!r.payments.length)rows.push([r.session,dateFa(r.date),r.name,r.baseFee,r.transferredDebt,r.fee,0,r.incoming,r.outgoing,r.left,r.left,r.status,'']);r.payments.forEach(x=>rows.push([r.session,dateFa(r.date),r.name,r.baseFee,r.transferredDebt,r.fee,x.amount,r.incoming,r.outgoing,r.left,r.left,r.status,x.note||'']))});csvRows(rows)}
